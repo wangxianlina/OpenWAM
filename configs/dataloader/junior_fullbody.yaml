@@ -1,0 +1,8 @@
+defaults:
+  - junior
+  - _self_
+
+type: junior_fullbody
+action_mode: junior_fullbody
+# Append two elbow XYZ positions, lift/pitch targets and four wheel increments.
+unify_action_map: ["0-8", "10-15", "34-42", "44-49", "68-79"]

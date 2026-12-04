@@ -77,6 +77,7 @@ def _register_builtins():
     from openwam.dataloader.agibotworld import MultiAgiBotWorldDataset
     from openwam.dataloader.ebench import EBenchDataset
     from openwam.dataloader.interndata_a1 import InternDataA1Dataset
+    from openwam.dataloader.junior import JuniorDataset, JuniorFullBodyDataset
     from openwam.dataloader.libero import LiberoDataset
     from openwam.dataloader.mixture import MixtureDataset
     from openwam.dataloader.oxe_droid import OxeDroidDataset
@@ -102,6 +103,9 @@ def _register_builtins():
     # points at a bucket or at the dataset root.
     register_dataset("interndata_a1")(InternDataA1Dataset)
     register_dataset("vlabench")(VLABenchDataset)
+    # Junior teleop data converted to LeRobot v3 (see configs/dataloader/junior.yaml).
+    register_dataset("junior")(JuniorDataset)
+    register_dataset("junior_fullbody")(JuniorFullBodyDataset)
 
 
 _register_builtins()

@@ -34,6 +34,10 @@ Messages:
     obs   → {"type": "action", "action": [floats], "step": int, "latency_ms": float}
     reset → {"type": "reset_ack"}
     ping  → {"type": "pong"}
+    obs_chunk → {"type": "chunk", "actions": [[floats], ...], "step": int, "latency_ms": float}
+            (Junior extension: same payload as obs; returns the whole freshly
+            generated chunk and bypasses the receding-horizon executor, so the
+            client plays it locally. actions[k] targets obs time + (k+1)/fps.)
     error → {"type": "error", "code": str, "message": "<what went wrong>"}
 
 Usage:
@@ -60,10 +64,14 @@ logger = logging.getLogger(__name__)
 OBS = "obs"
 RESET = "reset"
 PING = "ping"
+# Junior extension (not part of the frozen benchmark contract above): one obs ->
+# the whole generated chunk, for clients that play chunks locally over a slow link.
+OBS_CHUNK = "obs_chunk"
 # Server -> client
 ACTION = "action"
 RESET_ACK = "reset_ack"
 PONG = "pong"
+CHUNK = "chunk"
 ERROR = "error"
 # Error codes (the "code" field of an ERROR message)
 ERR_UNKNOWN_TYPE = "unknown_message_type"
@@ -182,6 +190,7 @@ class PolicyServer:
         """Return checkpoint compatibility plus optional launch ownership."""
 
         result = self._ckpt_contract()
+        result["supports"] = [OBS_CHUNK]
         if self.readiness_token is not None:
             result["readiness_token"] = self.readiness_token
         return result
@@ -213,6 +222,38 @@ class PolicyServer:
 
         return {
             "action": action.tolist(),
+            "step": self._request_count,
+            "latency_ms": round(latency_ms, 2),
+        }
+
+    def predict_chunk(self, obs: dict) -> dict:
+        """Junior extension: one observation -> the whole freshly generated chunk.
+
+        Same preprocessing and conditions as :meth:`predict`, but calls the engine
+        directly instead of the receding-horizon executor (whose buffer is left
+        untouched). ``actions[k]`` is the target for observation time + (k+1)/fps.
+        """
+        import numpy as np
+
+        self._init_policy()
+        t0 = time.monotonic()
+        obs = self._obs_preprocessor.preprocess(obs)
+        result = self.engine.generate(self._policy._build_conditions(obs))
+        actions = result["actions"]
+        if hasattr(actions, "cpu"):
+            actions = actions.detach().cpu().numpy()
+        actions = np.array(actions, dtype=np.float64)
+        if actions.ndim != 2 or len(actions) == 0:
+            raise RuntimeError(f"engine returned an action chunk of shape {actions.shape}")
+        # Same final legality projection WAMPolicy.predict_action applies per step.
+        dims = getattr(getattr(self.engine, "architecture", None), "binary_command_dims", ()) or ()
+        for d in dims:
+            actions[..., d] = np.where(actions[..., d] > 0.5, 1.0, -1.0)
+        latency_ms = (time.monotonic() - t0) * 1000
+        self._request_count += 1
+        self._total_latency += latency_ms
+        return {
+            "actions": actions.tolist(),
             "step": self._request_count,
             "latency_ms": round(latency_ms, 2),
         }
@@ -258,6 +299,10 @@ class PolicyServer:
                         elif msg_type == OBS:
                             result = self.predict(data)
                             result["type"] = ACTION
+                            await websocket.send(json.dumps(result))
+                        elif msg_type == OBS_CHUNK:
+                            result = self.predict_chunk(data)
+                            result["type"] = CHUNK
                             await websocket.send(json.dumps(result))
                         elif msg_type == PING:
                             await websocket.send(json.dumps({"type": PONG, **self._pong_payload()}))

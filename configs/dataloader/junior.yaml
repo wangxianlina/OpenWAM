@@ -1,0 +1,34 @@
+type: junior
+
+# One LeRobot v3 bucket converted from Junior teleop episodes (container path).
+dataset_dir: /opt/openwam/assets/junior_data/CHANGE_ME
+
+# -- Action space ---------------------------------------------------------------
+# Raw 30-D: [L xyz3, L rot6d6, L hand6, R xyz3, R rot6d6, R hand6] in base_link.
+# Scattered into OpenWAM-alpha's 80-D slots; gripper slots 9/43 stay masked.
+# action_mode names the stats block deploy reads from normalization_stats.npy.
+action_mode: junior_eef
+unify_action: true
+unify_action_map: ["0-8", "10-15", "34-42", "44-49"]
+normalize_mode: min-max          # fixed for alpha fine-tuning; rot6d pinned to identity
+
+# -- Temporal contract (fixed for alpha) ----------------------------------------
+# 33 frames -> 32-step action chunk; at 10 Hz that is 3.2 s.
+num_frames: 33
+video_stride: 4
+window_stride: 1
+split: train
+
+# -- Rendering: head camera only, same L-shape canvas as pretraining -----------
+height: 384
+width: 320
+multiview: true
+camera_layout: [observation.images.cam_head, null, null]
+target_camera: observation.images.cam_head
+
+color_jitter:
+  enabled: true
+  brightness: 0.2
+  contrast: 0.2
+  saturation: 0.2
+  hue: 0.0
